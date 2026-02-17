@@ -1,0 +1,26 @@
+<main class="page">
+  <header class="header">
+    <h1>Cities</h1>
+    <p class="subtitle">On-disk CSV → in-memory SQLite → Typesense</p>
+  </header>
+
+  <form method="get" action="<%= cities_path %>" class="filters">
+    <input type="search" name="q" value="<%= params[:q] %>" placeholder="Search by name" class="input">
+    <input type="text" name="country" value="<%= params[:country] %>" placeholder="Country" class="input">
+    <input type="text" name="subcountry" value="<%= params[:subcountry] %>" placeholder="Subcountry" class="input">
+    <input type="number" name="limit" value="<%= params[:limit] || 100 %>" min="1" max="1000" class="input input--narrow">
+    <button type="submit" class="btn">Filter</button>
+  </form>
+
+  <p class="meta"><%= @cities.size %> cities</p>
+
+  <ul class="city-list">
+    <% @cities.each do |city| %>
+      <li class="city">
+        <span class="city__name"><%= city[:name] %></span>
+        <span class="city__country"><%= city[:country] %></span>
+        <span class="city__subcountry"><%= city[:subcountry] %></span>
+      </li>
+    <% end %>
+  </ul>
+</main>

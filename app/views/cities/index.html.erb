@@ -1,0 +1,120 @@
+<main class="page">
+  <header class="header">
+    <h1>Cities</h1>
+    <p class="subtitle">On-disk CSV → in-memory SQLite → Typesense</p>
+    <div class="source-switch" role="group" aria-label="Data source">
+      <button type="button" class="source-btn <%= @source == "csv" ? "source-btn--active" : "" %>" data-source="csv">CSV</button>
+      <button type="button" class="source-btn <%= @source == "sqlite" ? "source-btn--active" : "" %>" data-source="sqlite">SQLite</button>
+      <button type="button" class="source-btn <%= @source == "typesense" ? "source-btn--active" : "" %>" data-source="typesense">Typesense</button>
+      <button type="button" class="source-btn <%= @source == "all" ? "source-btn--active" : "" %>" data-source="all">All</button>
+    </div>
+  </header>
+
+  <form method="get" action="<%= cities_path %>" class="filters" id="cities-form">
+    <input type="hidden" name="source" id="filter-source" value="<%= @source %>">
+    <input type="search" name="q" value="<%= params[:q] %>" placeholder="Search by name" class="input" id="filter-q">
+    <input type="text" name="country" value="<%= params[:country] %>" placeholder="Country" class="input" id="filter-country">
+    <input type="text" name="subcountry" value="<%= params[:subcountry] %>" placeholder="Subcountry" class="input" id="filter-subcountry">
+    <input type="number" name="limit" value="<%= params[:limit] || 100 %>" min="1" max="1000" class="input input--narrow" id="filter-limit">
+    <button type="submit" class="btn">Filter</button>
+  </form>
+
+  <p class="meta" id="cities-meta">
+    <span id="cities-count"><%= @cities.size %></span> cities ·
+    <span id="query-time-single" style="<%= @query_times ? 'display:none' : '' %>"><span id="query-time"><%= @query_time_ms %></span> ms</span>
+    <span id="query-time-all" style="<%= @query_times ? '' : 'display:none' %>">
+      <% if @query_times %>
+        CSV <span id="time-csv"><%= @query_times[:csv] %></span> ms ·
+        SQLite <span id="time-sqlite"><%= @query_times[:sqlite] %></span> ms ·
+        Typesense <span id="time-typesense"><%= @query_times[:typesense] %></span> ms
+      <% end %>
+    </span>
+  </p>
+
+  <ul class="city-list" id="cities-list">
+    <% @cities.each do |city| %>
+      <li class="city">
+        <span class="city__name"><%= city[:name] %></span>
+        <span class="city__country"><%= city[:country] %></span>
+        <span class="city__subcountry"><%= city[:subcountry] %></span>
+      </li>
+    <% end %>
+  </ul>
+
+  <script>
+(function () {
+  var form = document.getElementById("cities-form");
+  var list = document.getElementById("cities-list");
+  var countEl = document.getElementById("cities-count");
+  var timeEl = document.getElementById("query-time");
+  var timeSingle = document.getElementById("query-time-single");
+  var timeAll = document.getElementById("query-time-all");
+  var timer = null;
+  var debounceMs = 200;
+
+  function buildUrl() {
+    var q = document.getElementById("filter-q").value;
+    var country = document.getElementById("filter-country").value;
+    var subcountry = document.getElementById("filter-subcountry").value;
+    var limit = document.getElementById("filter-limit").value || 100;
+    var source = document.getElementById("filter-source").value || "csv";
+    var params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (country) params.set("country", country);
+    if (subcountry) params.set("subcountry", subcountry);
+    params.set("limit", limit);
+    params.set("source", source);
+    return "<%= cities_path %>.json?" + params.toString();
+  }
+
+  function updateTable(data) {
+    countEl.textContent = data.cities.length;
+    if (data.query_times) {
+      timeSingle.style.display = "none";
+      timeAll.style.display = "";
+      document.getElementById("time-csv").textContent = data.query_times.csv;
+      document.getElementById("time-sqlite").textContent = data.query_times.sqlite;
+      document.getElementById("time-typesense").textContent = data.query_times.typesense;
+    } else {
+      timeSingle.style.display = "";
+      timeAll.style.display = "none";
+      timeEl.textContent = data.query_time_ms;
+    }
+    list.innerHTML = data.cities.map(function (c) {
+      return "<li class=\"city\"><span class=\"city__name\">" + escapeHtml(c.name) + "</span><span class=\"city__country\">" + escapeHtml(c.country) + "</span><span class=\"city__subcountry\">" + escapeHtml(c.subcountry) + "</span></li>";
+    }).join("");
+  }
+
+  function escapeHtml(s) {
+    var div = document.createElement("div");
+    div.textContent = s;
+    return div.innerHTML;
+  }
+
+  function fetchCities() {
+    fetch(buildUrl(), { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(updateTable);
+  }
+
+  function onInput() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(fetchCities, debounceMs);
+  }
+
+  ["filter-q", "filter-country", "filter-subcountry", "filter-limit"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", onInput);
+    document.getElementById(id).addEventListener("change", onInput);
+  });
+
+  document.querySelectorAll(".source-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".source-btn").forEach(function (b) { b.classList.remove("source-btn--active"); });
+      this.classList.add("source-btn--active");
+      document.getElementById("filter-source").value = this.getAttribute("data-source");
+      fetchCities();
+    });
+  });
+})();
+  </script>
+</main>

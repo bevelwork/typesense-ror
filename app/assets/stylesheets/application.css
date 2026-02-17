@@ -1,0 +1,41 @@
+/*
+ * This is a manifest file that'll be compiled into application.css, which will include all the files
+ * listed below.
+ *
+ * Any CSS (and SCSS, if configured) file within this directory, lib/assets/stylesheets, or any plugin's
+ * vendor/assets/stylesheets directory can be referenced here using a relative path.
+ *
+ * You're free to add application-wide styles to this file and they'll appear at the bottom of the
+ * compiled file so the styles you add here take precedence over styles defined in any other CSS
+ * files in this directory. Styles in this file should be added after the last require_* statement.
+ * It is generally better to create a new file per style scope.
+ *
+ *= require_tree .
+ *= require_self
+ */
+
+/* Dark theme – cities app */
+body { background: #1a1a1a; color: #e0e0e0; font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; }
+.page { max-width: 56rem; margin: 0 auto; padding: 1.5rem; }
+.header { margin-bottom: 1.5rem; }
+.header h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+.subtitle { color: #888; font-size: 0.875rem; margin: 0.25rem 0 0; }
+.source-switch { display: flex; gap: 0; margin-top: 0.75rem; }
+.source-btn { background: #2a2a2a; border: 1px solid #444; color: #888; padding: 0.35rem 0.75rem; font-size: 0.8125rem; cursor: pointer; border-radius: 0; }
+.source-btn:first-child { border-radius: 4px 0 0 4px; }
+.source-btn:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
+.source-btn:hover { color: #e0e0e0; background: #333; }
+.source-btn--active { background: #444; color: #e0e0e0; border-color: #555; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.input { background: #2a2a2a; border: 1px solid #444; color: #e0e0e0; padding: 0.5rem 0.75rem; border-radius: 4px; font-size: 0.875rem; }
+.input--narrow { width: 5rem; }
+.input::placeholder { color: #666; }
+.btn { background: #333; border: 1px solid #555; color: #e0e0e0; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; font-size: 0.875rem; }
+.btn:hover { background: #404040; }
+.meta { color: #888; font-size: 0.875rem; margin-bottom: 0.75rem; }
+.city-list { list-style: none; padding: 0; margin: 0; border: 1px solid #333; border-radius: 4px; overflow: hidden; }
+.city { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid #2a2a2a; font-size: 0.875rem; }
+.city:last-child { border-bottom: none; }
+.city__name { font-weight: 500; }
+.city__country { color: #888; }
+.city__subcountry { color: #666; }
