@@ -1,6 +1,6 @@
 <main class="page">
   <header class="header">
-    <h1>Cities</h1>
+    <h1>Simple Search</h1>
     <p class="subtitle">On-disk CSV → in-memory SQLite → Typesense</p>
     <div class="data-switch" role="group" aria-label="Dataset">
       <button type="button" class="source-btn <%= @dataset == "cities" ? "source-btn--active" : "" %>" data-dataset="cities">Cities</button>
@@ -12,6 +12,28 @@
       <button type="button" class="source-btn <%= @source == "typesense" ? "source-btn--active" : "" %>" data-source="typesense">Typesense</button>
       <button type="button" class="source-btn <%= @source == "all" ? "source-btn--active" : "" %>" data-source="all">All</button>
     </div>
+    <div class="multiplexer" role="group" aria-label="Load test rate">
+      <span class="multiplexer-label">Load test:</span>
+      <div class="multiplexer-rate">
+        <button type="button" class="source-btn source-btn--active" data-rate="0" title="Single request">1 request</button>
+        <button type="button" class="source-btn" data-rate="1">1/s</button>
+        <button type="button" class="source-btn" data-rate="5">5/s</button>
+        <button type="button" class="source-btn" data-rate="10">10/s</button>
+        <button type="button" class="source-btn" data-rate="20">20/s</button>
+      </div>
+      <button type="button" class="btn btn--multiplexer" id="multiplexer-run">Run</button>
+      <button type="button" class="btn btn--multiplexer" id="multiplexer-stop" disabled>Stop</button>
+      <button type="button" class="btn btn--multiplexer" id="multiplexer-show-table">Show table</button>
+      <p class="multiplexer-results" id="multiplexer-results" aria-live="polite"></p>
+    </div>
+    <div class="multiplexer-table-wrap" id="multiplexer-table-wrap" style="display: none;">
+      <table class="multiplexer-table" id="multiplexer-table" aria-label="Session stats by rate and source">
+        <thead>
+          <tr><th scope="col">Rate</th><th scope="col">CSV</th><th scope="col">SQLite</th><th scope="col">Typesense</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </header>
 
   <form method="get" action="<%= cities_path %>" class="filters" id="cities-form">
@@ -22,7 +44,7 @@
       <input type="text" name="country" value="<%= params[:country] %>" placeholder="Country" class="input" id="filter-country">
       <input type="text" name="subcountry" value="<%= params[:subcountry] %>" placeholder="Subcountry" class="input" id="filter-subcountry">
     </span>
-    <input type="number" name="limit" value="<%= params[:limit] || 100 %>" min="1" max="1000" class="input input--narrow" id="filter-limit">
+    <input type="number" name="limit" value="<%= params[:limit].presence || 100 %>" min="1" max="1000" class="input input--narrow" id="filter-limit">
     <button type="submit" class="btn">Filter</button>
   </form>
 
@@ -62,6 +84,8 @@
   var timer = null;
   var debounceMs = 200;
 
+  var MULTIPLEXER_TIMEOUT_MS = 1000;
+
   function buildUrl() {
     var q = document.getElementById("filter-q").value;
     var country = document.getElementById("filter-country").value;
@@ -77,6 +101,42 @@
     params.set("limit", limit);
     params.set("source", source);
     return "<%= cities_path %>.json?" + params.toString();
+  }
+
+  function fetchWithTiming(url) {
+    var start = performance.now();
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function () { controller.abort(); }, MULTIPLEXER_TIMEOUT_MS);
+    return fetch(url, { headers: { "Accept": "application/json" }, signal: controller.signal })
+      .then(function () {
+        clearTimeout(timeoutId);
+        var ms = Math.round(performance.now() - start);
+        return { ms: ms, timedOut: false };
+      })
+      .catch(function (err) {
+        clearTimeout(timeoutId);
+        if (err.name === "AbortError") return { ms: MULTIPLEXER_TIMEOUT_MS, timedOut: true };
+        return { ms: MULTIPLEXER_TIMEOUT_MS, timedOut: true };
+      });
+  }
+
+  function formatMs(ms) {
+    return ms >= MULTIPLEXER_TIMEOUT_MS ? ">1000" : String(ms);
+  }
+
+  function formatStats(times) {
+    if (!times.length) return "";
+    var sum = 0;
+    var min = times[0];
+    var max = times[0];
+    for (var i = 0; i < times.length; i++) {
+      var t = times[i];
+      sum += t;
+      if (t < min) min = t;
+      if (t > max) max = t;
+    }
+    var avg = Math.round(sum / times.length);
+    return times.length + " request(s) · Min " + formatMs(min) + " ms · Max " + formatMs(max) + " ms · Avg " + formatMs(avg) + " ms";
   }
 
   function setDatasetUI(dataset) {
@@ -164,9 +224,154 @@
       var params = new URLSearchParams(window.location.search);
       params.set("dataset", dataset);
       window.history.replaceState({}, "", window.location.pathname + "?" + params.toString());
+      document.dispatchEvent(new CustomEvent("dataset-changed"));
       fetchCities();
     });
   });
+
+  (function multiplexer() {
+    var rateButtons = document.querySelectorAll(".multiplexer-rate .source-btn");
+    var runBtn = document.getElementById("multiplexer-run");
+    var stopBtn = document.getElementById("multiplexer-stop");
+    var resultsEl = document.getElementById("multiplexer-results");
+    var showTableBtn = document.getElementById("multiplexer-show-table");
+    var tableWrap = document.getElementById("multiplexer-table-wrap");
+    var tableBody = document.getElementById("multiplexer-table").querySelector("tbody");
+    var selectedRate = 0;
+    var intervalId = null;
+    var times = [];
+    var RATE_LABELS = { "0": "1 request", "1": "1/s", "5": "5/s", "10": "10/s", "20": "20/s" };
+    var SOURCES = ["csv", "sqlite", "typesense"];
+    var sessionStats = { cities: {}, words: {} };
+
+    function getDataset() {
+      return (document.getElementById("filter-dataset") && document.getElementById("filter-dataset").value) || "cities";
+    }
+
+    function getSource() {
+      return (document.getElementById("filter-source") && document.getElementById("filter-source").value) || "csv";
+    }
+
+    function flushSessionStats() {
+      sessionStats = { cities: {}, words: {} };
+      renderTable();
+      if (tableWrap) tableWrap.style.display = "none";
+      if (showTableBtn) showTableBtn.textContent = "Show table";
+    }
+
+    function recordStats() {
+      var source = getSource();
+      if (SOURCES.indexOf(source) === -1) return;
+      var dataset = getDataset();
+      var rateKey = String(selectedRate);
+      if (!sessionStats[dataset]) sessionStats[dataset] = {};
+      if (!sessionStats[dataset][rateKey]) sessionStats[dataset][rateKey] = {};
+      sessionStats[dataset][rateKey][source] = formatStats(times);
+    }
+
+    function renderTable() {
+      if (!tableBody) return;
+      tableBody.innerHTML = "";
+      var dataset = getDataset();
+      var rates = ["0", "1", "5", "10", "20"];
+      var data = sessionStats[dataset] || {};
+      rates.forEach(function (rateKey) {
+        var row = document.createElement("tr");
+        row.appendChild(document.createElement("td")).textContent = RATE_LABELS[rateKey] || rateKey;
+        SOURCES.forEach(function (src) {
+          var cell = document.createElement("td");
+          cell.textContent = (data[rateKey] && data[rateKey][src]) ? data[rateKey][src] : "—";
+          row.appendChild(cell);
+        });
+        tableBody.appendChild(row);
+      });
+    }
+
+    function setRunning(active) {
+      if (active) {
+        runBtn.classList.add("btn--running");
+        stopBtn.classList.remove("btn--stopped");
+      } else {
+        runBtn.classList.remove("btn--running");
+        stopBtn.classList.add("btn--stopped");
+      }
+    }
+
+    setRunning(false);
+
+    rateButtons.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        rateButtons.forEach(function (b) { b.classList.remove("source-btn--active"); });
+        this.classList.add("source-btn--active");
+        selectedRate = parseInt(this.getAttribute("data-rate"), 10) || 0;
+        if (intervalId != null) {
+          clearInterval(intervalId);
+          intervalId = null;
+          runLoop();
+        }
+      });
+    });
+
+    function showResults() {
+      resultsEl.textContent = formatStats(times);
+      resultsEl.classList.add("multiplexer-results--active");
+      recordStats();
+    }
+
+    function runOne() {
+      times = [];
+      resultsEl.textContent = "Running…";
+      resultsEl.classList.add("multiplexer-results--active");
+      setRunning(true);
+      fetchWithTiming(buildUrl()).then(function (r) {
+        times = [r.ms];
+        showResults();
+        setRunning(false);
+      });
+    }
+
+    function runLoop() {
+      times = [];
+      resultsEl.textContent = "Running…";
+      resultsEl.classList.add("multiplexer-results--active");
+      runBtn.disabled = true;
+      stopBtn.disabled = false;
+      setRunning(true);
+      var intervalMs = 1000 / selectedRate;
+      intervalId = setInterval(function () {
+        fetchWithTiming(buildUrl()).then(function (r) {
+          times.push(r.ms);
+          showResults();
+        });
+      }, intervalMs);
+    }
+
+    runBtn.addEventListener("click", function () {
+      if (selectedRate === 0) runOne();
+      else runLoop();
+    });
+
+    stopBtn.addEventListener("click", function () {
+      if (intervalId) clearInterval(intervalId);
+      intervalId = null;
+      runBtn.disabled = false;
+      stopBtn.disabled = true;
+      setRunning(false);
+    });
+
+    showTableBtn.addEventListener("click", function () {
+      if (tableWrap.style.display === "none") {
+        renderTable();
+        tableWrap.style.display = "block";
+        showTableBtn.textContent = "Hide table";
+      } else {
+        tableWrap.style.display = "none";
+        showTableBtn.textContent = "Show table";
+      }
+    });
+
+    document.addEventListener("dataset-changed", flushSessionStats);
+  })();
 })();
   </script>
 </main>

@@ -104,13 +104,13 @@ class CitiesController < ApplicationController
     rows = rows.select { |r| r[:name].to_s.downcase.include?(params[:q].to_s.downcase) } if params[:q].present?
     rows = rows.select { |r| r[:country].to_s.casecmp?(params[:country]) } if params[:country].present?
     rows = rows.select { |r| r[:subcountry].to_s.downcase.include?(params[:subcountry].to_s.downcase) } if params[:subcountry].present?
-    limit = (params[:limit] || 100).to_i.clamp(1, 1000)
+    limit = (params[:limit].presence || 100).to_i.clamp(1, 1000)
     rows.first(limit)
   end
 
   def filter_words(rows)
     rows = rows.select { |r| r[:name].to_s.downcase.include?(params[:q].to_s.downcase) } if params[:q].present?
-    limit = (params[:limit] || 100).to_i.clamp(1, 1000)
+    limit = (params[:limit].presence || 100).to_i.clamp(1, 1000)
     rows.first(limit)
   end
 end
