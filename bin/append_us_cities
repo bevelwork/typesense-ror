@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+# Appends us-cities.csv to world-cities.csv using world-cities schema:
+# name,country,subcountry,geonameid
+
+require "csv"
+
+ROOT = File.expand_path("..", __dir__)
+WORLD_CITIES = File.join(ROOT, "world-cities.csv")
+US_CITIES = File.join(ROOT, "us-cities.csv")
+
+rows = CSV.read(US_CITIES, headers: true)
+
+CSV.open(WORLD_CITIES, "a") do |csv|
+  rows.each do |row|
+    csv << [
+      row["City"],           # name
+      "United States",       # country
+      row["State short"],    # subcountry
+      ""                     # geonameid (not in us-cities)
+    ]
+  end
+end
+
+puts "Appended #{rows.size} US cities to #{WORLD_CITIES}"

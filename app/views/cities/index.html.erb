@@ -2,6 +2,10 @@
   <header class="header">
     <h1>Cities</h1>
     <p class="subtitle">On-disk CSV → in-memory SQLite → Typesense</p>
+    <div class="data-switch" role="group" aria-label="Dataset">
+      <button type="button" class="source-btn <%= @dataset == "cities" ? "source-btn--active" : "" %>" data-dataset="cities">Cities</button>
+      <button type="button" class="source-btn <%= @dataset == "words" ? "source-btn--active" : "" %>" data-dataset="words">Words</button>
+    </div>
     <div class="source-switch" role="group" aria-label="Data source">
       <button type="button" class="source-btn <%= @source == "csv" ? "source-btn--active" : "" %>" data-source="csv">CSV</button>
       <button type="button" class="source-btn <%= @source == "sqlite" ? "source-btn--active" : "" %>" data-source="sqlite">SQLite</button>
@@ -12,18 +16,23 @@
 
   <form method="get" action="<%= cities_path %>" class="filters" id="cities-form">
     <input type="hidden" name="source" id="filter-source" value="<%= @source %>">
-    <input type="search" name="q" value="<%= params[:q] %>" placeholder="Search by name" class="input" id="filter-q">
-    <input type="text" name="country" value="<%= params[:country] %>" placeholder="Country" class="input" id="filter-country">
-    <input type="text" name="subcountry" value="<%= params[:subcountry] %>" placeholder="Subcountry" class="input" id="filter-subcountry">
+    <input type="hidden" name="dataset" id="filter-dataset" value="<%= @dataset %>">
+    <input type="search" name="q" value="<%= params[:q] %>" placeholder="<%= @dataset == "words" ? "Search words" : "Search by name" %>" class="input" id="filter-q">
+    <span id="filter-cities-only" style="<%= @dataset == "words" ? "display:none" : "" %>">
+      <input type="text" name="country" value="<%= params[:country] %>" placeholder="Country" class="input" id="filter-country">
+      <input type="text" name="subcountry" value="<%= params[:subcountry] %>" placeholder="Subcountry" class="input" id="filter-subcountry">
+    </span>
     <input type="number" name="limit" value="<%= params[:limit] || 100 %>" min="1" max="1000" class="input input--narrow" id="filter-limit">
     <button type="submit" class="btn">Filter</button>
   </form>
 
   <p class="meta" id="cities-meta">
-    <span id="cities-count"><%= @cities.size %></span> cities ·
+    <strong id="total-count"><%= @total_count.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse %></strong> total records ·
+    <span id="cities-count"><%= @cities.size %></span> <span id="record-label"><%= @dataset == "words" ? "words" : "cities" %></span> ·
     <span id="query-time-single" style="<%= @query_times ? 'display:none' : '' %>"><span id="query-time"><%= @query_time_ms %></span> ms</span>
     <span id="query-time-all" style="<%= @query_times ? '' : 'display:none' %>">
       <% if @query_times %>
+        <span id="all-records-count"><%= @cities.size.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse %></span> records shown ·
         CSV <span id="time-csv"><%= @query_times[:csv] %></span> ms ·
         SQLite <span id="time-sqlite"><%= @query_times[:sqlite] %></span> ms ·
         Typesense <span id="time-typesense"><%= @query_times[:typesense] %></span> ms
@@ -46,6 +55,7 @@
   var form = document.getElementById("cities-form");
   var list = document.getElementById("cities-list");
   var countEl = document.getElementById("cities-count");
+  var totalCountEl = document.getElementById("total-count");
   var timeEl = document.getElementById("query-time");
   var timeSingle = document.getElementById("query-time-single");
   var timeAll = document.getElementById("query-time-all");
@@ -58,7 +68,9 @@
     var subcountry = document.getElementById("filter-subcountry").value;
     var limit = document.getElementById("filter-limit").value || 100;
     var source = document.getElementById("filter-source").value || "csv";
+    var dataset = document.getElementById("filter-dataset").value || "cities";
     var params = new URLSearchParams();
+    params.set("dataset", dataset);
     if (q) params.set("q", q);
     if (country) params.set("country", country);
     if (subcountry) params.set("subcountry", subcountry);
@@ -67,11 +79,28 @@
     return "<%= cities_path %>.json?" + params.toString();
   }
 
+  function setDatasetUI(dataset) {
+    var citiesOnly = document.getElementById("filter-cities-only");
+    var recordLabel = document.getElementById("record-label");
+    var qPlaceholder = document.getElementById("filter-q");
+    if (citiesOnly) citiesOnly.style.display = dataset === "words" ? "none" : "";
+    if (recordLabel) recordLabel.textContent = dataset === "words" ? "words" : "cities";
+    if (qPlaceholder) qPlaceholder.placeholder = dataset === "words" ? "Search words" : "Search by name";
+  }
+
+  function formatInteger(n) {
+    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
   function updateTable(data) {
+    if (totalCountEl && data.total_count != null) totalCountEl.textContent = formatInteger(data.total_count);
     countEl.textContent = data.cities.length;
+    if (data.dataset && document.getElementById("record-label")) document.getElementById("record-label").textContent = data.dataset === "words" ? "words" : "cities";
     if (data.query_times) {
       timeSingle.style.display = "none";
       timeAll.style.display = "";
+      var allCountEl = document.getElementById("all-records-count");
+      if (allCountEl) allCountEl.textContent = formatInteger(data.cities.length);
       document.getElementById("time-csv").textContent = data.query_times.csv;
       document.getElementById("time-sqlite").textContent = data.query_times.sqlite;
       document.getElementById("time-typesense").textContent = data.query_times.typesense;
@@ -107,11 +136,34 @@
     document.getElementById(id).addEventListener("change", onInput);
   });
 
-  document.querySelectorAll(".source-btn").forEach(function (btn) {
+  function pushSourceToUrl(source) {
+    var params = new URLSearchParams(window.location.search);
+    params.set("source", source);
+    var url = window.location.pathname + "?" + params.toString();
+    window.history.replaceState({}, "", url);
+  }
+
+  document.querySelectorAll(".source-switch .source-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      document.querySelectorAll(".source-btn").forEach(function (b) { b.classList.remove("source-btn--active"); });
+      var source = this.getAttribute("data-source");
+      document.querySelectorAll(".source-switch .source-btn").forEach(function (b) { b.classList.remove("source-btn--active"); });
       this.classList.add("source-btn--active");
-      document.getElementById("filter-source").value = this.getAttribute("data-source");
+      document.getElementById("filter-source").value = source;
+      pushSourceToUrl(source);
+      fetchCities();
+    });
+  });
+
+  document.querySelectorAll(".data-switch .source-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var dataset = this.getAttribute("data-dataset");
+      document.querySelectorAll(".data-switch .source-btn").forEach(function (b) { b.classList.remove("source-btn--active"); });
+      this.classList.add("source-btn--active");
+      document.getElementById("filter-dataset").value = dataset;
+      setDatasetUI(dataset);
+      var params = new URLSearchParams(window.location.search);
+      params.set("dataset", dataset);
+      window.history.replaceState({}, "", window.location.pathname + "?" + params.toString());
       fetchCities();
     });
   });

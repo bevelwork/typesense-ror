@@ -9,6 +9,10 @@ class CitiesSourceTypesense
     def filter(params)
       new.filter(params)
     end
+
+    def total_count
+      new.total_count
+    end
   end
 
   def client
@@ -26,7 +30,8 @@ class CitiesSourceTypesense
     search_params = {
       q: q,
       query_by: "name,country,subcountry",
-      per_page: limit
+      per_page: limit,
+      num_typos: 1  # allow results within a single character difference (1 typo)
     }
 
     result = client.collections[COLLECTION].documents.search(search_params)
@@ -40,6 +45,12 @@ class CitiesSourceTypesense
         geonameid: doc["geonameid"].to_s
       }
     end
+  end
+
+  def total_count
+    ensure_collection
+    result = client.collections[COLLECTION].documents.search(q: "*", per_page: 0)
+    result.fetch("found", 0).to_i
   end
 
   def ensure_collection

@@ -9,6 +9,14 @@ class CitiesSource
     new.all
   end
 
+  def self.count
+    new.count
+  end
+
+  def count
+    CSV.foreach(CSV_PATH, headers: true).count
+  end
+
   def all
     rows = []
     CSV.foreach(CSV_PATH, headers: true) do |row|

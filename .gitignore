@@ -35,5 +35,14 @@
 
 /typesense-data
 
+# Local overrides (e.g. ports, env)
+/docker-compose.override.yml
+
+# Debug / editor / OS
+/.byebug_history
+.DS_Store
+*.swp
+*.swo
+
 # Ignore master key for decrypting credentials and more.
 /config/master.key

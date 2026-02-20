@@ -20,7 +20,8 @@ body { background: #1a1a1a; color: #e0e0e0; font-family: system-ui, sans-serif; 
 .header { margin-bottom: 1.5rem; }
 .header h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
 .subtitle { color: #888; font-size: 0.875rem; margin: 0.25rem 0 0; }
-.source-switch { display: flex; gap: 0; margin-top: 0.75rem; }
+.data-switch { display: flex; gap: 0; margin-top: 0.75rem; }
+.source-switch { display: flex; gap: 0; margin-top: 0.5rem; }
 .source-btn { background: #2a2a2a; border: 1px solid #444; color: #888; padding: 0.35rem 0.75rem; font-size: 0.8125rem; cursor: pointer; border-radius: 0; }
 .source-btn:first-child { border-radius: 4px 0 0 4px; }
 .source-btn:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
